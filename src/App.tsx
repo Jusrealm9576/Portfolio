@@ -5,6 +5,9 @@ const EMAIL = "jaskaransingh2004@gmail.com";
 const LINKEDIN_URL = "https://linkedin.com/in/jaskaran-singh-a6b19b160";
 const GITHUB_URL = "https://github.com/Jusrealm9576";
 const RESUME_URL = "/Jaskaran-Singh-Resume.pdf";
+const CREDLY_URL = "https://www.credly.com/badges/4d62b0cb-353c-4cdb-b7e9-fe7980043167";
+const LEARNING = "CompTIA CySA+";
+const OBSERVATORY_URL = "https://developer.mozilla.org/en-US/observatory/analyze?host=cyberjas.ca";
 
 // Simulated lab feed shown in the hero
 const feed = [
@@ -31,7 +34,7 @@ const featured = {
   ],
   stack: "Sysmon, Suricata, Wazuh, Mimikatz, Impacket, MITRE ATT&CK",
   repo: `${GH}/LockBitRansomwareThreatHunting`,
-  writeup: `${GH}/LockBitRansomwareThreatHunting/blob/main/blog.md`,
+  writeup: "/writing/lockbit-threat-hunt/",
 };
 
 // Each stage of the LockBit intrusion and the telemetry that caught it
@@ -62,7 +65,7 @@ const projects: Project[] = [
       "Traced EternalBlue exploitation, VBScript persistence, LSASS access and Pass-the-Hash across Sysmon, Suricata and Windows logs, then cleaned the data with Python and built Wazuh dashboards.",
     stack: "Sysmon, Suricata, Wazuh, Python",
     repo: `${GH}/WindowsThreatHunting`,
-    writeup: `${GH}/WindowsThreatHunting/blob/main/blog.md`,
+    writeup: "/writing/windows-threat-hunting/",
   },
   {
     title: "Detection & monitoring lab",
@@ -94,13 +97,13 @@ const experience = [
   {
     when: "2026 – now",
     role: "Cybersecurity & AI solutions volunteer",
-    org: "TSI Inc., remote",
+    org: "Church management platform, remote",
     text: "Privacy-focused AI architecture and secure data migration, with local session-based processing aligned to GDPR, PIPEDA and OECD principles.",
   },
   {
     when: "2025 – 2026",
     role: "IT intern",
-    org: "Orange Model Management Inc., Toronto",
+    org: "Orange Model Management, Toronto",
     text: "Ran Active Directory, IAM permissions, Microsoft 365, endpoints and patching. Automated backups in PowerShell and helped write the incident response and disaster recovery plans.",
   },
   {
@@ -274,9 +277,7 @@ export default function App() {
               </ul>
               <p className="stack">{featured.stack}</p>
               <div className="links">
-                <a href={featured.writeup} target="_blank" rel="noopener noreferrer">
-                  Read the write-up
-                </a>
+                <a href={featured.writeup}>Read the write-up</a>
                 <a href={featured.repo} target="_blank" rel="noopener noreferrer">
                   View on GitHub
                 </a>
@@ -312,9 +313,7 @@ export default function App() {
                 {(p.writeup || p.repo) && (
                   <div className="links">
                     {p.writeup && (
-                      <a href={p.writeup} target="_blank" rel="noopener noreferrer">
-                        Read the write-up
-                      </a>
+                      <a href={p.writeup}>Read the write-up</a>
                     )}
                     {p.repo && (
                       <a href={p.repo} target="_blank" rel="noopener noreferrer">
@@ -337,9 +336,17 @@ export default function App() {
               retail operations taught me to stay calm and methodical when things go wrong.
             </p>
             <ul className="creds">
-              <li>CompTIA Security+</li>
+              <li>
+                <a href={CREDLY_URL} target="_blank" rel="noopener noreferrer">
+                  CompTIA Security+ <span>Verify on Credly</span>
+                </a>
+              </li>
               <li>Honours B.I.T., Cybersecurity</li>
             </ul>
+            <p className="learning">
+              <span aria-hidden="true" />
+              Currently studying for {LEARNING}
+            </p>
           </div>
           <ol className="timeline">
             {experience.map((e) => (
@@ -387,9 +394,7 @@ export default function App() {
               return (
                 <li key={w.title}>
                   {w.href ? (
-                    <a href={w.href} target="_blank" rel="noopener noreferrer">
-                      {body}
-                    </a>
+                    <a href={w.href}>{body}</a>
                   ) : (
                     <div className="post-row">{body}</div>
                   )}
@@ -422,7 +427,9 @@ export default function App() {
           </div>
           <footer>
             <span>© 2026 Jaskaran Singh</span>
-            <span>Toronto, Canada</span>
+            <a href={OBSERVATORY_URL} target="_blank" rel="noopener noreferrer">
+              Security headers rated A+ on Mozilla Observatory
+            </a>
             <a href="#top">Back to top</a>
           </footer>
         </section>

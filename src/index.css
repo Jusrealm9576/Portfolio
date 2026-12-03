@@ -860,6 +860,41 @@ footer a {
   }
 }
 
+/* ===== Credly link, learning line ===== */
+.creds a {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: inherit;
+  text-decoration: none;
+}
+.creds a span {
+  color: var(--indigo);
+  font-size: 13px;
+}
+.creds li:has(a):hover {
+  background: white;
+}
+.learning {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px !important;
+  color: var(--ink);
+  font: 600 15px var(--font-display);
+}
+.learning span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 0 0 4px rgba(232, 163, 61, 0.2);
+}
+footer a + a,
+footer span + a {
+  color: var(--slate);
+}
+
 /* ===== Tablet ===== */
 @media (max-width: 960px) {
   .featured,
