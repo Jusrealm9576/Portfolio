@@ -94,13 +94,13 @@ const experience = [
   {
     when: "2026 – now",
     role: "Cybersecurity & AI solutions volunteer",
-    org: "Church management platform, remote",
+    org: "TSI Inc., remote",
     text: "Privacy-focused AI architecture and secure data migration, with local session-based processing aligned to GDPR, PIPEDA and OECD principles.",
   },
   {
     when: "2025 – 2026",
     role: "IT intern",
-    org: "Orange Model Management, Toronto",
+    org: "Orange Model Management Inc., Toronto",
     text: "Ran Active Directory, IAM permissions, Microsoft 365, endpoints and patching. Automated backups in PowerShell and helped write the incident response and disaster recovery plans.",
   },
   {
