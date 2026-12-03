@@ -97,7 +97,7 @@ const experience = [
   {
     when: "2026 – now",
     role: "Cybersecurity & AI solutions volunteer",
-    org: "Church management platform, remote",
+    org: "TSI Inc., remote",
     text: "Privacy-focused AI architecture and secure data migration, with local session-based processing aligned to GDPR, PIPEDA and OECD principles.",
   },
   {
