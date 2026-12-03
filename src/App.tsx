@@ -237,10 +237,15 @@ export default function App() {
       <main id="main">
         <section id="top" className="hero wrap">
           <p className="hello">
-            <span className="status" aria-hidden="true" />
+            <span className="avatar">
+              <img src="/images/jaskaran-avatar.webp" alt="" width="44" height="44" />
+              <span className="status" aria-hidden="true" />
+            </span>
             Security analyst in Toronto, open to SOC roles
           </p>
-          <h1>I turn noisy logs into clear decisions.</h1>
+          <h1>
+            <span>Curious by nature.</span> <span>Defender by choice.</span>
+          </h1>
           <div className="hero-row">
             <p className="hero-lede">
               I’m Jaskaran, a CompTIA Security+ certified analyst with an Honours degree in
@@ -329,7 +334,17 @@ export default function App() {
 
         <section id="experience" className="wrap block split">
           <div className="about">
-            <h2>Curious about how systems break, so I can help them hold.</h2>
+            <figure className="portrait">
+              <img
+                src="/images/jaskaran-portrait.webp"
+                alt="Portrait of Jaskaran Singh"
+                width="560"
+                height="700"
+                loading="lazy"
+                decoding="async"
+              />
+            </figure>
+            <h2>I learn how systems break, so I can help them hold.</h2>
             <p>
               My work sits where monitoring, infrastructure and automation meet: correlating alerts,
               tightening identity and access, and scripting the boring parts away. Four years in
