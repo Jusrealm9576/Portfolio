@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Windows Post-Exploitation Threat Hunting: From Attack Simulation to SIEM Detection | Jaskaran Singh</title>
+    <meta name="description" content="A hands-on investigation into identifying Windows post-exploitation activity by correlating endpoint telemetry, network alerts, and SIEM dashboards." />
+    <link rel="canonical" href="https://cyberjas.ca/writing/windows-threat-hunting/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Jaskaran Singh" />
+    <meta property="og:title" content="Windows Post-Exploitation Threat Hunting: From Attack Simulation to SIEM Detection" />
+    <meta property="og:description" content="A hands-on investigation into identifying Windows post-exploitation activity by correlating endpoint telemetry, network alerts, and SIEM dashboards." />
+    <meta property="og:url" content="https://cyberjas.ca/writing/windows-threat-hunting/" />
+    <meta property="og:image" content="https://cyberjas.ca/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://cyberjas.ca/og-image.png" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&amp;family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" />
+    <link rel="stylesheet" href="/writing/article.css" />
+  </head>
+  <body>
+    <a class="skip" href="#article">Skip to article</a>
+    <header class="nav">
+      <a href="/" class="brand">Jaskaran Singh</a>
+      <nav>
+        <a href="/#work">Work</a>
+        <a href="/#experience">Experience</a>
+        <a href="/#writing">Writing</a>
+        <a href="/#contact">Contact</a>
+      </nav>
+      <a class="btn-dark" href="/Jaskaran-Singh-Resume.pdf" download>Résumé</a>
+    </header>
+
+    <main id="article" class="article-wrap">
+      <header class="article-head">
+        <a class="back" href="/#writing">All writing</a>
+        <p class="tag">Threat hunting</p>
+        <h1>Windows Post-Exploitation Threat Hunting: From Attack Simulation to SIEM Detection</h1>
+        <p class="dek">A hands-on investigation into identifying Windows post-exploitation activity by correlating endpoint telemetry, network alerts, and SIEM dashboards.</p>
+        <p class="meta">By Jaskaran Singh, November 2026. 13 min read.</p>
+      </header>
+
+      <div class="article-grid">
+        <aside class="toc" aria-label="On this page">
+          <p>On this page</p>
+          <ol>
+            <li><a href="#overview">Overview</a></li>
+<li><a href="#lab-context-and-scope">Lab context and scope</a></li>
+<li><a href="#telemetry-and-detection-sources">Telemetry and detection sources</a></li>
+<li><a href="#following-the-simulated-attack-lifecycle">Following the simulated attack lifecycle</a></li>
+<li><a href="#what-the-endpoint-and-network-logs-revealed">What the endpoint and network logs revealed</a></li>
+<li><a href="#indicators-of-compromise-observed">Indicators of compromise observed</a></li>
+<li><a href="#making-the-log-data-usable">Making the log data usable</a></li>
+<li><a href="#building-wazuh-searches-and-dashboards">Building Wazuh searches and dashboards</a></li>
+<li><a href="#comparing-the-additional-datasets">Comparing the additional datasets</a></li>
+<li><a href="#what-i-learned">What I learned</a></li>
+<li><a href="#conclusion">Conclusion</a></li>
+<li><a href="#repository-contents">Repository contents</a></li>
+<li><a href="#references-and-tools">References and tools</a></li>
+          </ol>
+          <a class="repo" href="https://github.com/Jusrealm9576/WindowsThreatHunting" target="_blank" rel="noopener noreferrer">Evidence and scripts on GitHub</a>
+        </aside>
+        <article class="prose">
+          <h2 id="overview">Overview</h2>
+<p>I wanted to understand what happens <em>after</em> a Windows machine is compromised—and, more importantly, what defenders can see when an attacker attempts to maintain access, access credentials, or move laterally.</p>
+<p>I built a controlled lab investigation around the Windows post-exploitation techniques discussed in <em>The Art of Network Penetration Testing</em>. The work combined a hands-on simulation with log analysis and SIEM-based detection. I used Sysmon and Windows Security events for endpoint visibility, Suricata for network alerts, and Wazuh dashboards to bring the evidence together.</p>
+<p>The investigation had two connected parts:</p>
+<ol>
+<li><strong>Manual threat hunting:</strong> generate and examine endpoint and network telemetry in a controlled lab.</li>
+<li><strong>SIEM detection:</strong> build searches and visualizations, then apply them to several additional PCAP and CSV datasets.</li>
+</ol>
+<p>The central lesson was that no single event tells the whole story. Correlating network signatures, process activity, file creation, and authentication events provides a much stronger view of an attack sequence.</p>
+<h2 id="lab-context-and-scope">Lab context and scope</h2>
+<p>The primary lab scenario used two systems:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Role</th>
+<th>Address</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Attacker system</td>
+<td><code>192.168.18.222</code></td>
+</tr>
+<tr>
+<td>Windows victim system</td>
+<td><code>192.168.18.208</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The exercise focused on detection and analysis—not on testing production systems. The attack simulation was performed in a controlled environment, and the additional datasets used later were supplied by other participants. Their results are treated as separate datasets rather than as activity performed on my own lab machines.</p>
+<p>The behaviours I wanted to investigate included:</p>
+<ul>
+<li>Exploitation indicators associated with <strong>EternalBlue / MS17-010</strong> and SMB traffic.</li>
+<li>Network evidence of payload delivery and remote-control activity.</li>
+<li>VBScript file creation and execution as a possible persistence indicator.</li>
+<li>Suspicious access to <code>lsass.exe</code>, which can indicate credential-access activity.</li>
+<li>NTLM authentication patterns and possible Pass-the-Hash activity.</li>
+<li>Registry autorun changes and other persistence-related evidence where the telemetry was available.</li>
+</ul>
+<h2 id="telemetry-and-detection-sources">Telemetry and detection sources</h2>
+<p>I used multiple sources because each provides a different perspective on the same activity.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Source</th>
+<th>What I examined</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Sysmon</strong></td>
+<td>Event ID 1 for process creation, Event ID 8 for process access, and Event ID 11 for file creation</td>
+</tr>
+<tr>
+<td><strong>Windows Security log</strong></td>
+<td>Event ID 4624 for successful logons and authentication context</td>
+</tr>
+<tr>
+<td><strong>Suricata</strong></td>
+<td>Network signatures related to SMB exploitation, executable downloads, and possible Metasploit payloads</td>
+</tr>
+<tr>
+<td><strong>Wazuh</strong></td>
+<td>Searchable event data, dashboards, and custom alerting</td>
+</tr>
+</tbody>
+</table></div>
+<p>I also used the MITRE ATT&amp;CK framework to organize the observed behaviours. The mapping in the original investigation included techniques such as <strong>T1210 (Exploitation of Remote Services)</strong>, <strong>T1003.001 (OS Credential Dumping: LSASS Memory)</strong>, and <strong>T1550.002 (Pass the Hash)</strong>. These mappings help describe the behaviour being investigated; a matching alert should still be validated against the underlying event data.</p>
+<h3 id="mitre-att-ck-mapping">MITRE ATT&amp;CK mapping</h3>
+<p>The following table summarizes representative mappings from the investigation. The original mapping diagram is retained below.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Detection evidence</th>
+<th>ATT&amp;CK technique referenced</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>EternalBlue / MS17-010 exploitation</td>
+<td>T1210 – Exploitation of Remote Services</td>
+</tr>
+<tr>
+<td>Executable transfer</td>
+<td>T1105 – Ingress Tool Transfer</td>
+</tr>
+<tr>
+<td>Anonymous logon context</td>
+<td>T1078.002 – Valid Accounts: Domain Accounts</td>
+</tr>
+<tr>
+<td>Metasploit payload indicators</td>
+<td>T1203 – Exploitation for Client Execution</td>
+</tr>
+<tr>
+<td>VBScript execution</td>
+<td>T1059.005 – Visual Basic</td>
+</tr>
+<tr>
+<td>Executable or script file creation</td>
+<td>T1204.002 – Malicious File</td>
+</tr>
+<tr>
+<td>LSASS process access</td>
+<td>T1003.001 – LSASS Memory</td>
+</tr>
+<tr>
+<td>Registry Run-key modification</td>
+<td>T1547.001 – Registry Run Keys / Startup Folder</td>
+</tr>
+<tr>
+<td>NTLM Pass-the-Hash activity</td>
+<td>T1550.002 – Pass the Hash</td>
+</tr>
+</tbody>
+</table></div>
+<figure><a href="https://github.com/Jusrealm9576/WindowsThreatHunting/tree/main/images/00-mitre-attack-mapping.webp" target="_blank" rel="noopener"><img src="images/00-mitre-attack-mapping.webp" alt="MITRE ATT&amp;CK mapping from the original report" width="578" height="737" loading="lazy" decoding="async"></a><figcaption>Figure: MITRE ATT&amp;CK mappings used to organize the investigation's detection evidence.</figcaption></figure>
+<h2 id="following-the-simulated-attack-lifecycle">Following the simulated attack lifecycle</h2>
+<p>I began with a controlled EternalBlue scenario to generate telemetry that could be examined from both the endpoint and network perspectives. The screenshots in this section are retained from the original lab report. They document the observed stages; the write-up focuses on what the evidence means to a defender rather than reproducing exploit instructions.</p>
+<h3 id="1-initial-access-identifying-smb-exploitation">1. Initial access: identifying SMB exploitation</h3>
+<p>The lab scenario involved a Windows host vulnerable to MS17-010. Suricata provided network-level evidence associated with SMB exploitation, while the endpoint logs helped establish what happened on the Windows system around the same time.</p>
+<figure><a href="https://github.com/Jusrealm9576/WindowsThreatHunting/tree/main/images/01-eternalblue-detection-lab.webp" target="_blank" rel="noopener"><img src="images/01-eternalblue-detection-lab.webp" alt="EternalBlue lab evidence" width="941" height="853" loading="lazy" decoding="async"></a><figcaption>Figure 1. EternalBlue exploitation evidence from the controlled lab.</figcaption></figure>
+<p>The important detection point was the relationship between the source and destination systems. In this scenario, the attacker address was <code>192.168.18.222</code> and the victim address was <code>192.168.18.208</code>. The network alert gave me a starting point for investigating related endpoint events.</p>
+<h3 id="2-persistence-related-script-activity">2. Persistence-related script activity</h3>
+<p>The next part of the investigation examined a VBScript file created during the simulation. Script files are not inherently malicious, so context matters: the file's location, its parent process, its creation time, and any related network activity all help determine whether it is suspicious.</p>
+<figure><a href="https://github.com/Jusrealm9576/WindowsThreatHunting/tree/main/images/02-vbscript-persistence-evidence.webp" target="_blank" rel="noopener"><img src="images/02-vbscript-persistence-evidence.webp" alt="VBScript persistence evidence" width="878" height="849" loading="lazy" decoding="async"></a><figcaption>Figure 2. VBScript-related activity observed during the lab simulation.</figcaption></figure>
+<p>The report recorded that the script was placed in the victim's temporary directory and was associated with a connection back to the lab attacker system over port <code>4444</code>. I treated the file creation and subsequent execution as separate pieces of evidence to correlate.</p>
+<figure><a href="https://github.com/Jusrealm9576/WindowsThreatHunting/tree/main/images/03-meterpreter-session-evidence.webp" target="_blank" rel="noopener"><img src="images/03-meterpreter-session-evidence.webp" alt="Meterpreter session evidence" width="879" height="836" loading="lazy" decoding="async"></a><figcaption>Figure 3. Follow-on session evidence observed after the script was executed in the lab.</figcaption></figure>
+<p>From a hunting perspective, the useful question is not simply whether a script exists. It is whether the script's creation and execution align with an unexpected process chain, suspicious network communication, and the timeline of the initial compromise.</p>
+<h3 id="3-credential-access-indicators">3. Credential-access indicators</h3>
+<p>The lab also examined credential-access activity. The original report documented several credential-dumping demonstrations. For this public write-up, I have retained the screenshots as evidence of the investigation but have not reproduced operational credential-extraction commands or instructions.</p>
+<figure><a href="https://github.com/Jusrealm9576/WindowsThreatHunting/tree/main/images/04-credential-access-mimikatz.webp" target="_blank" rel="noopener"><img src="images/04-credential-access-mimikatz.webp" alt="Credential-access evidence using Mimikatz" width="890" height="776" loading="lazy" decoding="async"></a><figcaption>Figure 4. Credential-access activity documented in the original lab.</figcaption></figure>
+<figure><a href="https://github.com/Jusrealm9576/WindowsThreatHunting/tree/main/images/05-credential-access-hashdump.webp" target="_blank" rel="noopener"><img src="images/05-credential-access-hashdump.webp" alt="Hashdump evidence" width="930" height="625" loading="lazy" decoding="async"></a><figcaption>Figure 5. Additional credential-access evidence from the lab.</figcaption></figure>
+<figure><a href="https://github.com/Jusrealm9576/WindowsThreatHunting/tree/main/images/06-credential-access-cachedump.webp" target="_blank" rel="noopener"><img src="images/06-credential-access-cachedump.webp" alt="Cached credential evidence" width="890" height="758" loading="lazy" decoding="async"></a><figcaption>Figure 6. Cached credential-access evidence from the lab.</figcaption></figure>
+<p>The defensive signal I focused on was access to the Local Security Authority Subsystem Service (<code>lsass.exe</code>). Sysmon process-access telemetry can help identify processes interacting with LSASS in ways that warrant investigation. It is important to validate the accessing process, its privileges, command line, signer, and surrounding activity: legitimate security software can also access sensitive processes.</p>
+<h3 id="4-authentication-and-lateral-movement-indicators">4. Authentication and lateral-movement indicators</h3>
+<p>The report also documented a Pass-the-Hash demonstration using NTLM hash material. The defensive objective was to identify authentication that could indicate reuse of credentials across systems.</p>
+<figure><a href="https://github.com/Jusrealm9576/WindowsThreatHunting/tree/main/images/07-pass-the-hash-evidence.webp" target="_blank" rel="noopener"><img src="images/07-pass-the-hash-evidence.webp" alt="Pass-the-Hash evidence" width="901" height="397" loading="lazy" decoding="async"></a><figcaption>Figure 7. Authentication activity documented during the controlled exercise.</figcaption></figure>
+<p>A successful network logon is not, by itself, proof of Pass-the-Hash. I looked at the account context, logon type, source host, timing, and related events. This is particularly important when distinguishing an anonymous logon from a successful authentication involving a named privileged account.</p>
+<h2 id="what-the-endpoint-and-network-logs-revealed">What the endpoint and network logs revealed</h2>
+<p>After the simulation, I reviewed the telemetry to see whether the expected behaviours were visible in the collected data.</p>
+<h3 id="anonymous-and-remote-logon-activity">Anonymous and remote logon activity</h3>
+<p>The report identified remote logon activity involving the Administrator account on the Tien victim machine. The event timing was consistent with the simulation. This was a useful reminder that authentication events become much more meaningful when correlated with process and network evidence.</p>
+<figure><a href="https://github.com/Jusrealm9576/WindowsThreatHunting/tree/main/images/08-anonymous-logon-detection.webp" target="_blank" rel="noopener"><img src="images/08-anonymous-logon-detection.webp" alt="Anonymous logon detection" width="1600" height="855" loading="lazy" decoding="async"></a><figcaption>Figure 8. Logon-related detection evidence from the Tien system.</figcaption></figure>
+<h3 id="suricata-detection-of-eternalblue">Suricata detection of EternalBlue</h3>
+<p>Suricata generated an alert associated with EternalBlue exploitation. The source and destination addresses aligned with the lab's attacker and victim systems.</p>
+<figure><a href="https://github.com/Jusrealm9576/WindowsThreatHunting/tree/main/images/09-eternalblue-suricata-alert.webp" target="_blank" rel="noopener"><img src="images/09-eternalblue-suricata-alert.webp" alt="Suricata EternalBlue alert" width="1600" height="900" loading="lazy" decoding="async"></a><figcaption>Figure 9. Suricata alert associated with EternalBlue activity.</figcaption></figure>
+<h3 id="vbscript-file-creation-and-execution">VBScript file creation and execution</h3>
+<p>Sysmon file and process telemetry helped trace the script-related activity. The investigation examined both the creation of the script and the process chain associated with its execution.</p>
+<figure><a href="https://github.com/Jusrealm9576/WindowsThreatHunting/tree/main/images/10-vbscript-file-detection.webp" target="_blank" rel="noopener"><img src="images/10-vbscript-file-detection.webp" alt="VBScript file detection" width="1600" height="896" loading="lazy" decoding="async"></a><figcaption>Figure 10. Detection evidence for the VBScript file.</figcaption></figure>
+<figure><a href="https://github.com/Jusrealm9576/WindowsThreatHunting/tree/main/images/11-vbscript-execution-detection.webp" target="_blank" rel="noopener"><img src="images/11-vbscript-execution-detection.webp" alt="VBScript execution detection" width="1600" height="900" loading="lazy" decoding="async"></a><figcaption>Figure 11. Process telemetry associated with VBScript execution.</figcaption></figure>
+<p>The parent process and command-line context were particularly useful. A script launched from an unexpected location or through an unusual parent process can be a strong hunting lead, although it still needs validation.</p>
+<h3 id="lsass-access">LSASS access</h3>
+<p>The final endpoint finding in this sequence was process access involving <code>lsass.exe</code>. The original report interpreted this as evidence of credential dumping. In practice, I would treat LSASS access as a high-priority indicator to investigate rather than a standalone verdict.</p>
+<figure><a href="https://github.com/Jusrealm9576/WindowsThreatHunting/tree/main/images/12-lsass-access-detection.webp" target="_blank" rel="noopener"><img src="images/12-lsass-access-detection.webp" alt="LSASS access detection" width="1600" height="904" loading="lazy" decoding="async"></a><figcaption>Figure 12. Sysmon evidence of LSASS access on the Tien system.</figcaption></figure>
+<h2 id="indicators-of-compromise-observed">Indicators of compromise observed</h2>
+<p>The primary lab investigation produced several useful indicators and pivots.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Indicator</th>
+<th>Observation</th>
+<th>Why it mattered</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Attacker IP</td>
+<td><code>192.168.18.222</code></td>
+<td>Source system in the primary lab scenario</td>
+</tr>
+<tr>
+<td>Victim IP</td>
+<td><code>192.168.18.208</code></td>
+<td>Windows system under investigation</td>
+</tr>
+<tr>
+<td>TCP port 445</td>
+<td>SMB-related activity</td>
+<td>Relevant to the MS17-010 / EternalBlue detection trail</td>
+</tr>
+<tr>
+<td>TCP port 4444</td>
+<td>Payload or session-related activity in the lab</td>
+<td>Helped correlate network activity with the post-exploitation phase</td>
+</tr>
+<tr>
+<td><code>.vbs</code> file</td>
+<td>Script creation observed</td>
+<td>Potential persistence indicator</td>
+</tr>
+<tr>
+<td>LSASS access</td>
+<td>Sysmon process-access evidence</td>
+<td>Potential credential-access indicator</td>
+</tr>
+<tr>
+<td>NTLM authentication</td>
+<td>Hash-based authentication activity reported</td>
+<td>Potential Pass-the-Hash indicator</td>
+</tr>
+</tbody>
+</table></div>
+<p>Suricata signatures noted in the report included:</p>
+<ul>
+<li><code>ET EXPLOIT ETERNALBLUE Probe Vulnerable System Response MS17-010</code></li>
+<li><code>ET EXPLOIT ETERNALBLUE Exploit M2 MS17-010</code></li>
+<li><code>ET HUNTING PE EXE Download over raw TCP</code></li>
+<li><code>ET MALWARE Possible Metasploit Payload Common Construct Bind_API (from server)</code></li>
+</ul>
+<p>These indicators are useful as pivots, not universal signatures of compromise. Port numbers and individual alerts can have legitimate uses, so I would always correlate them with timestamps, process events, host roles, and the broader environment.</p>
+<h2 id="making-the-log-data-usable">Making the log data usable</h2>
+<p>One practical challenge was the format of the Sysmon and Windows Event Viewer CSV exports. Some event details were packed into a single cell with line breaks, which made the fields difficult to query consistently in Wazuh.</p>
+<p>I wrote a small Python utility to normalize those exports by splitting the event details into named columns. A second script converted the normalized CSV into newline-delimited JSON. This made the data easier to inspect and prepare for ingestion.</p>
+<h3 id="script-1-normalize-sysmon-csv-exports">Script 1: normalize Sysmon CSV exports</h3>
+<p>The <code>changeCSV.py</code> utility reads the original CSV, parses key-value lines from the final details column, and writes a processed CSV with a consistent set of fields.</p>
+<pre><code class="language-python"># See scripts/changeCSV.py
+</code></pre>
+<h3 id="script-2-convert-processed-csv-to-json">Script 2: convert processed CSV to JSON</h3>
+<p>The <code>conver2.py</code> utility reads the normalized CSV with <code>csv.DictReader</code> and writes each row as a separate JSON object on its own line.</p>
+<pre><code class="language-python"># See scripts/conver2.py
+</code></pre>
+<h3 id="bringing-the-processing-steps-together">Bringing the processing steps together</h3>
+<p>I also created a small Bash wrapper to run Suricata against a PCAP and then process the associated CSV data. The included version leaves final SIEM ingestion as an explicit step so that the destination and permissions can be reviewed for the environment in which it is used.</p>
+<pre><code class="language-bash"># See scripts/process-evidence.sh
+</code></pre>
+<p>The scripts are included in the repository under <a href="https://github.com/Jusrealm9576/WindowsThreatHunting/tree/main/scripts/" target="_blank" rel="noopener noreferrer"><code>scripts/</code></a>. They are intended as data-preparation examples; review and test them against copies of your own logs before using them in an operational pipeline.</p>
+<h2 id="building-wazuh-searches-and-dashboards">Building Wazuh searches and dashboards</h2>
+<p>The second part of the work focused on making the detection logic repeatable. Instead of reviewing each event manually, I used Wazuh searches to isolate behaviours of interest and built visualizations around the resulting data.</p>
+<p>The report records the following filters:</p>
+<p><strong>VBScript-related process activity</strong></p>
+<pre><code class="language-text">(data.ParentCommandLine:*.vbs*) AND (data.EventID:&quot;1&quot;)
+</code></pre>
+<p><strong>LSASS-related process activity</strong></p>
+<pre><code class="language-text">(data.CommandLine:&quot;C:\Windows\system32\lsass.exe&quot;) AND (data.EventID:&quot;1&quot;)
+</code></pre>
+<p><strong>Network connection events</strong></p>
+<pre><code class="language-text">data.EventType:&quot;Network connection detected (rule: NetworkConnect)&quot;
+</code></pre>
+<p><strong>EternalBlue exploitation signature</strong></p>
+<pre><code class="language-text">data.alert.signature:&quot;ET EXPLOIT ETERNALBLUE Exploit M2 MS17-010&quot;
+</code></pre>
+<p>These searches were used to narrow the dataset and support dashboard views. They should be adapted to the field mappings and event schema of the Wazuh deployment being used.</p>
+<h2 id="comparing-the-additional-datasets">Comparing the additional datasets</h2>
+<p>To test the searches beyond the primary lab, I applied the dashboard approach to several additional PCAP and CSV datasets shared by other participants. These are separate environments with different IP ranges, so I kept their findings distinct from the primary lab results.</p>
+<h3 id="primary-lab-dataset">Primary lab dataset</h3>
+<figure><a href="https://github.com/Jusrealm9576/WindowsThreatHunting/tree/main/images/13-dashboard-jaskaran-dataset.webp" target="_blank" rel="noopener"><img src="images/13-dashboard-jaskaran-dataset.webp" alt="Wazuh dashboard for the primary lab dataset" width="1600" height="869" loading="lazy" decoding="async"></a><figcaption>Figure 13. Wazuh dashboard findings for the primary lab dataset.</figcaption></figure>
+<p>The dashboard evidence showed EternalBlue activity from <code>192.168.18.222</code> to <code>192.168.18.208</code>, VBScript-related persistence activity, and a Meterpreter-related session using port <code>4444</code>. The report did not identify credential-dumping data in this particular dashboard dataset, even though LSASS access had been observed in the separate Phase 2 investigation.</p>
+<h3 id="modified-dataset">Modified dataset</h3>
+<figure><a href="https://github.com/Jusrealm9576/WindowsThreatHunting/tree/main/images/15-dashboard-abdul-dataset.webp" target="_blank" rel="noopener"><img src="images/15-dashboard-abdul-dataset.webp" alt="Wazuh dashboard for Modified dataset" width="1600" height="900" loading="lazy" decoding="async"></a><figcaption>Figure 15. Wazuh dashboard findings for the Modified dataset.</figcaption></figure>
+<p>The dataset showed EternalBlue activity between <code>192.168.1.160</code> and <code>192.168.1.208</code>, VBScript-related persistence, LSASS-related credential-access evidence, and a Meterpreter-related session using port <code>4444</code>.</p>
+<h3 id="cross-dataset-observations">Cross-dataset observations</h3>
+<p>Across these examples, the presence and quality of telemetry varied. Some datasets contained evidence across several stages of the attack lifecycle, while others had gaps. This reinforced an important point: detection coverage depends not only on the quality of the query, but also on whether the relevant events were collected, retained, parsed, and mapped into searchable fields.</p>
+<h2 id="what-i-learned">What I learned</h2>
+<p>A few lessons stood out from this investigation:</p>
+<ol>
+<li><strong>Correlation is more useful than isolated alerts.</strong> A Suricata signature, a Sysmon process event, and a Windows logon event become more valuable when they line up in time and context.</li>
+<li><strong>Endpoint and network telemetry complement each other.</strong> Network alerts helped identify suspicious communications, while Sysmon provided process and file context on the host.</li>
+<li><strong>Data quality directly affects detection.</strong> Inconsistent CSV structure and missing fields can make useful evidence difficult to search. Normalizing the data was an important part of the workflow.</li>
+<li><strong>A missing alert is not proof of a clean system.</strong> The additional datasets showed how incomplete telemetry can limit conclusions.</li>
+<li><strong>ATT&amp;CK mappings help communicate behaviour.</strong> Mapping detections to techniques gives analysts a shared vocabulary, but the mapping should be supported by the underlying evidence.</li>
+<li><strong>Dashboards are only as useful as the events behind them.</strong> A well-designed visualization cannot compensate for missing or incorrectly parsed logs.</li>
+</ol>
+<h2 id="conclusion">Conclusion</h2>
+<p>This project gave me an opportunity to connect controlled attack simulation with practical defensive investigation. I worked through the evidence associated with SMB exploitation, script-based persistence, credential-access indicators, and NTLM authentication, then used Sysmon, Suricata, and Wazuh to investigate those behaviours.</p>
+<p>The most valuable part was seeing how the pieces fit together: Suricata provided network-level indicators, Sysmon showed process and file activity, Windows Security events added authentication context, and Wazuh made it possible to search and visualize the combined evidence. The Python utilities also addressed a practical data-preparation problem that otherwise made the logs harder to use.</p>
+<p>The investigation was performed in a lab context, and some of the comparison datasets were shared by other participants. The results therefore demonstrate a repeatable analysis approach, not a claim that every dataset contained every stage of the attack.</p>
+<p>My main takeaway is that effective threat hunting depends on asking good questions of reliable telemetry—and being clear about what the available evidence can and cannot prove.</p>
+<h2 id="repository-contents">Repository contents</h2>
+<pre><code class="language-text">.
+├── README.md
+├── blog.md
+├── images/
+│   ├── 00-mitre-attack-mapping.png
+│   ├── 01-eternalblue-detection-lab.png
+│   ├── ...
+│   └── 17-dashboard-adesina-dataset.png
+└── scripts/
+    ├── changeCSV.py
+    ├── conver2.py
+    └── process-evidence.sh
+</code></pre>
+<h2 id="references-and-tools">References and tools</h2>
+<ul>
+<li><em>The Art of Network Penetration Testing</em>, Chapter 8: Windows Post Exploitation (reference used in the original investigation).</li>
+<li><a href="https://attack.mitre.org/" target="_blank" rel="noopener noreferrer">MITRE ATT&amp;CK</a></li>
+<li><a href="https://learn.microsoft.com/sysinternals/downloads/sysmon" target="_blank" rel="noopener noreferrer">Sysmon documentation</a></li>
+<li><a href="https://docs.suricata.io/" target="_blank" rel="noopener noreferrer">Suricata documentation</a></li>
+<li><a href="https://documentation.wazuh.com/" target="_blank" rel="noopener noreferrer">Wazuh documentation</a></li>
+</ul>
+        </article>
+      </div>
+
+      <footer class="article-foot">
+        <div class="cta">
+          <h2>Hiring for a SOC or security analyst role?</h2>
+          <p>I’m Jaskaran, a Security+ certified analyst in Toronto. I’d like to hear from you.</p>
+          <div class="cta-actions">
+            <a class="btn btn-light" href="/#contact">Get in touch</a>
+            <a class="btn btn-ghost" href="/">See more of my work</a>
+          </div>
+        </div>
+        <p class="small">© 2026 Jaskaran Singh. Lab work only: everything here ran in an isolated environment I own.</p>
+      </footer>
+    </main>
+  </body>
+</html>
