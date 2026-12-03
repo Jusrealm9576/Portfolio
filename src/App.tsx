@@ -17,20 +17,61 @@ const feed = [
 ];
 const HIT = 3; // the line that becomes the detection
 
+const GH = "https://github.com/Jusrealm9576";
+
 const featured = {
-  title: "Detection & monitoring lab",
+  title: "LockBit ransomware simulation & threat hunt",
   summary:
-    "A virtual SOC that pulls Wazuh, Suricata and Zeek into one place, so simulated brute-force and lateral-movement attacks show up as alerts I can investigate end to end.",
+    "I ran a LockBit-style intrusion end to end in my own lab, modelled on The DFIR Report’s 2020 case, then rebuilt every stage of it from the logs using Sysmon, Suricata and Wazuh.",
   did: [
-    "Correlated SIEM alerts with packet captures to confirm or dismiss each one",
-    "Wrote Suricata rules for command injection and SSH brute force",
-    "Mapped every detection to a MITRE ATT&CK technique",
+    "Broke in over RDP, escalated to Domain Admin and exfiltrated NTLM hashes over FTP",
+    "Built Wazuh dashboards for external RDP logons, LSASS access, FTP exfiltration and payload activity",
+    "Caught the fake svchost.exe by its parent-image mismatch",
+    "Mapped 10 techniques to MITRE ATT&CK",
   ],
-  stack: "Wazuh, Suricata, Zeek, MITRE ATT&CK",
-  repo: `${GITHUB_URL}/soc-detection-lab`,
+  stack: "Sysmon, Suricata, Wazuh, Mimikatz, Impacket, MITRE ATT&CK",
+  repo: `${GH}/LockBitRansomwareThreatHunting`,
+  writeup: `${GH}/LockBitRansomwareThreatHunting/blob/main/blog.md`,
 };
 
-const projects = [
+// Each stage of the LockBit intrusion and the telemetry that caught it
+const killChain = [
+  { stage: "Initial access", what: "RDP brute force from 10.0.10.10", caught: "Suricata, external RDP logons", id: "T1110" },
+  { stage: "Credential access", what: "LSASS dumped for NTLM hashes", caught: "Sysmon process events", id: "T1003.001" },
+  { stage: "Exfiltration", what: "ntlm_hashes.txt sent over FTP", caught: "Suricata ftp_data events", id: "T1048" },
+  { stage: "Defense evasion", what: "Firewall and antivirus disabled", caught: "Sysmon child processes", id: "T1562.001" },
+  { stage: "Impact", what: "Files locked, backups deleted", caught: "Sysmon file creation", id: "T1486" },
+];
+
+type Project = {
+  title: string;
+  metric: string;
+  metricLabel: string;
+  summary: string;
+  stack: string;
+  repo?: string;
+  writeup?: string;
+};
+
+const projects: Project[] = [
+  {
+    title: "Windows post-exploitation threat hunting",
+    metric: "9",
+    metricLabel: "ATT&CK techniques traced",
+    summary:
+      "Traced EternalBlue exploitation, VBScript persistence, LSASS access and Pass-the-Hash across Sysmon, Suricata and Windows logs, then cleaned the data with Python and built Wazuh dashboards.",
+    stack: "Sysmon, Suricata, Wazuh, Python",
+    repo: `${GH}/WindowsThreatHunting`,
+    writeup: `${GH}/WindowsThreatHunting/blob/main/blog.md`,
+  },
+  {
+    title: "Detection & monitoring lab",
+    metric: "3",
+    metricLabel: "tools in one pipeline",
+    summary:
+      "A virtual SOC that pulls Wazuh, Suricata and Zeek together. I correlated SIEM alerts with packet captures, wrote Suricata rules for command injection and brute force, and mapped detections to ATT&CK.",
+    stack: "Wazuh, Suricata, Zeek, MITRE ATT&CK",
+  },
   {
     title: "Malware detection with machine learning",
     metric: "2.9M",
@@ -38,7 +79,6 @@ const projects = [
     summary:
       "A pipeline that sorts malicious from benign executables using engineered features. Logistic Regression beat the baseline F1-score by 7%.",
     stack: "Python, scikit-learn, pandas, Matplotlib",
-    repo: `${GITHUB_URL}/malware-detection-ml`,
   },
   {
     title: "Enterprise security architecture",
@@ -47,7 +87,6 @@ const projects = [
     summary:
       "A security-first network for Well.ca: public, DMZ, internal, management and user zones, with firewall rules, VPN and role-based access built on Zero Trust.",
     stack: "NIST, Zero Trust, RBAC, network design",
-    repo: `${GITHUB_URL}/enterprise-security-architecture`,
   },
 ];
 
@@ -79,17 +118,22 @@ const toolkit = [
   ["Code & frameworks", "Python, PowerShell, Bash, SQL, MITRE ATT&CK, NIST, ISO 27001, OWASP Top 10"],
 ];
 
-// Set `status` to "Published" and `href` to the post once a write-up is live
-const writing = [
+// Set `status` to "Published" and add `href` once a write-up is live
+const writing: { title: string; text: string; status: string; href?: string }[] = [
+  {
+    title: "Simulating a LockBit attack and hunting it down with Wazuh",
+    text: "Breaking in over RDP, then rebuilding the whole kill chain from Sysmon, Suricata and Wazuh logs.",
+    status: "Published",
+    href: featured.writeup,
+  },
   {
     title: "Windows post-exploitation threat hunting",
     text: "Tracing EternalBlue, LSASS access and Pass-the-Hash across Sysmon, Suricata and Wazuh.",
     status: "Published",
-    href: "https://github.com/Jusrealm9576/WindowsThreatHunting/blob/main/blog.md",
+    href: projects[0].writeup,
   },
-  { title: "Building a home SOC with Wazuh, Suricata and Zeek", text: "Wiring three open-source tools into one detection pipeline.", status: "Drafting", href: featured.repo },
-  { title: "What a 7% F1 gain means for malware detection", text: "Feature engineering and model choice on 2.9M samples.", status: "Drafting", href: projects[0].repo },
-  { title: "Designing a five-zone network with Zero Trust", text: "Zones, firewall rules and access control for an e-commerce business.", status: "Drafting", href: projects[1].repo },
+  { title: "What a 7% F1 gain means for malware detection", text: "Feature engineering and model choice on 2.9M samples.", status: "Drafting" },
+  { title: "Designing a five-zone network with Zero Trust", text: "Zones, firewall rules and access control for an e-commerce business.", status: "Drafting" },
 ];
 
 function AlertFeed() {
@@ -215,12 +259,12 @@ export default function App() {
         <section id="work" className="wrap block">
           <div className="block-head">
             <h2>Selected work</h2>
-            <p>Labs and design projects where I detected, investigated or reduced real risk.</p>
+            <p>Labs where I attacked my own systems, then caught the attack from the logs.</p>
           </div>
 
           <article className="featured glass">
             <div className="featured-copy">
-              <p className="tag">Detection engineering</p>
+              <p className="tag">Ransomware detection</p>
               <h3>{featured.title}</h3>
               <p className="summary">{featured.summary}</p>
               <ul className="did">
@@ -230,29 +274,28 @@ export default function App() {
               </ul>
               <p className="stack">{featured.stack}</p>
               <div className="links">
+                <a href={featured.writeup} target="_blank" rel="noopener noreferrer">
+                  Read the write-up
+                </a>
                 <a href={featured.repo} target="_blank" rel="noopener noreferrer">
                   View on GitHub
                 </a>
-                <a href="#writing">Read the write-up</a>
               </div>
             </div>
-            <figure className="code">
-              <figcaption>Sample Suricata rule from the lab</figcaption>
-              <pre>
-                <code>
-                  <span className="k">alert</span> tcp $EXTERNAL_NET any {"->"} $HOME_NET 22 ({"\n"}
-                  {"  "}msg:<span className="s">"LAB SSH brute force"</span>;{"\n"}
-                  {"  "}flow:to_server,established;{"\n"}
-                  {"  "}content:<span className="s">"SSH-"</span>; depth:4;{"\n"}
-                  {"  "}detection_filter:track by_src,{"\n"}
-                  {"    "}count <span className="n">10</span>, seconds <span className="n">60</span>;{"\n"}
-                  {"  "}metadata:mitre_technique_id <span className="s">T1110</span>;{"\n"}
-                  {"  "}sid:<span className="n">1000101</span>; rev:<span className="n">3</span>;){"\n"}
-                </code>
-              </pre>
-              <p className="code-note">
-                Fires when one source opens 10 or more SSH sessions in 60 seconds.
-              </p>
+            <figure className="chain">
+              <figcaption>The attack, and what caught each stage</figcaption>
+              <ol>
+                {killChain.map((k) => (
+                  <li key={k.stage}>
+                    <div>
+                      <p className="chain-stage">{k.stage}</p>
+                      <p className="chain-what">{k.what}</p>
+                      <p className="chain-caught">Caught by {k.caught}</p>
+                    </div>
+                    <span className="chain-id">{k.id}</span>
+                  </li>
+                ))}
+              </ol>
             </figure>
           </article>
 
@@ -266,11 +309,20 @@ export default function App() {
                 <h3>{p.title}</h3>
                 <p className="summary">{p.summary}</p>
                 <p className="stack">{p.stack}</p>
-                <div className="links">
-                  <a href={p.repo} target="_blank" rel="noopener noreferrer">
-                    View on GitHub
-                  </a>
-                </div>
+                {(p.writeup || p.repo) && (
+                  <div className="links">
+                    {p.writeup && (
+                      <a href={p.writeup} target="_blank" rel="noopener noreferrer">
+                        Read the write-up
+                      </a>
+                    )}
+                    {p.repo && (
+                      <a href={p.repo} target="_blank" rel="noopener noreferrer">
+                        View on GitHub
+                      </a>
+                    )}
+                  </div>
+                )}
               </article>
             ))}
           </div>
@@ -321,18 +373,29 @@ export default function App() {
         <section id="writing" className="wrap block">
           <div className="block-head">
             <h2>Writing</h2>
-            <p>Investigation write-ups and build notes from my labs.</p>
+            <p>Full investigation write-ups from my labs, with the evidence and the queries I used.</p>
           </div>
           <ul className="posts">
-            {writing.map((w) => (
-              <li key={w.title}>
-                <a href={w.href} target="_blank" rel="noopener noreferrer">
+            {writing.map((w) => {
+              const body = (
+                <>
                   <span className="post-title">{w.title}</span>
                   <span className="post-text">{w.text}</span>
                   <span className={`post-status ${w.status === "Published" ? "live" : ""}`}>{w.status}</span>
-                </a>
-              </li>
-            ))}
+                </>
+              );
+              return (
+                <li key={w.title}>
+                  {w.href ? (
+                    <a href={w.href} target="_blank" rel="noopener noreferrer">
+                      {body}
+                    </a>
+                  ) : (
+                    <div className="post-row">{body}</div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </section>
 
